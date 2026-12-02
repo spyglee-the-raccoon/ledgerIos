@@ -15,7 +15,7 @@ func makeTestContainer() throws -> ModelContainer {
         Category.self, Source.self, Transaction.self, MerchantCategory.self, TransactionCollection.self,
         PlannedTransaction.self, Budget.self, ReceiptItem.self, ReceiptPhoto.self
     ])
-    return try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    return try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
 }
 
 /// A local date at noon, so day-based assertions are not affected by time zones.

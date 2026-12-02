@@ -27,6 +27,7 @@ struct budget_trackerApp: App {
             ContentView()
                 .environment(subscriptionManager)
                 .task { await subscriptionManager.observeEntitlements() }
+                .task { await DefaultData.mergeSeededDuplicates(in: modelContainer) }
         }
         .modelContainer(modelContainer)
     }

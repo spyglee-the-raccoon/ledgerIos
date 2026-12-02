@@ -22,7 +22,13 @@ private enum CategorySheet: Identifiable {
 
 struct CategoriesView: View {
     @Environment(\.modelContext) var modelContext
-    @Query var categories: [Category]
+    @Query private var allCategories: [Category]
+
+    /// Sorted in memory with `localizedStandardCompare` so the order ignores case and follows the
+    /// user's locale, which a `@Query` sort descriptor on `name` doesn't.
+    var categories: [Category] {
+        allCategories.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
     @State private var presentedSheet: CategorySheet?
     
     var expenseCategories: [Category] {

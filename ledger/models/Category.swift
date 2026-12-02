@@ -50,6 +50,7 @@ final class Category {
     @Relationship(deleteRule: .nullify, inverse: \Transaction.category) var transactions: [Transaction]? = []
     @Relationship(deleteRule: .cascade, inverse: \MerchantCategory.category) var merchantMappings: [MerchantCategory]? = []
     @Relationship(deleteRule: .cascade, inverse: \Budget.category) var budgets: [Budget]? = []
+    @Relationship(deleteRule: .nullify, inverse: \PlannedTransaction.category) var plannedTransactions: [PlannedTransaction]? = []
 
     init(name: String = "", systemImage: String = "carrot", color: CategoryColor = .primary, categoryKind: CategoryKind = .expense, transactions: [Transaction] = []) {
         self.name = name

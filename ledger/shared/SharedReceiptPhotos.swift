@@ -3,6 +3,7 @@
 //  ledger
 //
 
+import ImageIO
 import UIKit
 
 enum SharedReceiptPhotos {
@@ -24,6 +25,19 @@ enum SharedReceiptPhotos {
             image.draw(in: CGRect(origin: .zero, size: size))
         }
         return resized.jpegData(compressionQuality: 0.6)
+    }
+
+    /// Downsamples encoded image data without decoding it at full size first. A full-resolution
+    /// camera photo decoded through `UIImage(data:)` alone exceeds the share extension's memory limit.
+    static func photoData(fromEncoded data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPhotoDimension
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image).jpegData(compressionQuality: 0.6)
     }
 
     static func save(_ pages: [Data]) {

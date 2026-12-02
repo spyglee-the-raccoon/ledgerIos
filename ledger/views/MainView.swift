@@ -183,7 +183,7 @@ struct MainView: View {
 
 @MainActor
 func makeMainViewPreviewContainer() -> ModelContainer {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true)
+    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
     let container: ModelContainer
     do {
         container = try ModelContainer(

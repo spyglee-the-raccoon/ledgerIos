@@ -195,3 +195,78 @@ struct ReceiptItemNormalizationTests {
         #expect(ReceiptItem(name: "Kruh  Bijeli", quantity: 1, unitPrice: 1, totalPrice: 1, position: 0).normalizedName == "kruh bijeli")
     }
 }
+
+@MainActor
+struct SeededDefaultsMergeTests {
+    let container: ModelContainer
+    var context: ModelContext { container.mainContext }
+    let seedDate = date(2026, 12, 2)
+
+    init() throws {
+        container = try makeTestContainer()
+    }
+
+    /// Inserts a category and an account as if seeded at `date`, and returns their IDs.
+    private func seed(at date: Date) throws -> (category: Ledger.Category, source: Source, ids: Set<PersistentIdentifier>) {
+        let category = Ledger.Category(name: "Groceries", categoryKind: .expense)
+        let source = Source(name: "Cash")
+        source.createdAt = date
+        context.insert(category)
+        context.insert(source)
+        try context.save()
+        return (category, source, [category.persistentModelID, source.persistentModelID])
+    }
+
+    @Test func laterSeedMergesIntoEarlierOne() throws {
+        let earlier = try seed(at: date(2026, 11, 1))
+        let own = try seed(at: seedDate)
+        let transaction = Transaction(amount: 5, kind: .expense, source: own.source, note: "", date: seedDate, category: own.category)
+        let budget = Budget(limit: 100, category: own.category)
+        context.insert(transaction)
+        context.insert(budget)
+        own.source.initValue = 50
+
+        let remaining = try DefaultData.mergeSeededDuplicates(in: context, seededIDs: own.ids, seededAt: seedDate)
+        try context.save()
+
+        #expect(remaining.isEmpty)
+        #expect(try context.fetchCount(FetchDescriptor<Ledger.Category>()) == 1)
+        #expect(try context.fetchCount(FetchDescriptor<Source>()) == 1)
+        #expect(transaction.category === earlier.category)
+        #expect(transaction.source === earlier.source)
+        #expect(budget.category === earlier.category)
+        #expect(earlier.source.initValue == 50)
+    }
+
+    @Test func earlierSeedKeepsItsRecords() throws {
+        let own = try seed(at: date(2026, 11, 1))
+        _ = try seed(at: seedDate)
+
+        let remaining = try DefaultData.mergeSeededDuplicates(in: context, seededIDs: own.ids, seededAt: date(2026, 11, 1))
+
+        #expect(remaining == own.ids)
+        #expect(try context.fetchCount(FetchDescriptor<Ledger.Category>()) == 2)
+        #expect(try context.fetchCount(FetchDescriptor<Source>()) == 2)
+    }
+
+    @Test func recordsWithoutCounterpartKeepWaiting() throws {
+        let other = Source(name: "Bank Card")
+        other.createdAt = date(2026, 11, 1)
+        context.insert(other)
+        let own = try seed(at: seedDate)
+
+        let remaining = try DefaultData.mergeSeededDuplicates(in: context, seededIDs: own.ids, seededAt: seedDate)
+
+        #expect(remaining == own.ids)
+    }
+
+    @Test func categoriesMergeOnlyWithinTheSameKind() throws {
+        let earlier = try seed(at: date(2026, 11, 1))
+        earlier.category.categoryKind = CategoryKind.income
+        let own = try seed(at: seedDate)
+
+        let remaining = try DefaultData.mergeSeededDuplicates(in: context, seededIDs: own.ids, seededAt: seedDate)
+
+        #expect(remaining == [own.category.persistentModelID])
+    }
+}

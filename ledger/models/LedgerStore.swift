@@ -13,8 +13,7 @@ enum LedgerStore {
         let schema = Schema([Category.self, Source.self, Transaction.self, MerchantCategory.self, TransactionCollection.self, PlannedTransaction.self, Budget.self, ReceiptItem.self, ReceiptPhoto.self])
         let configuration = ModelConfiguration(
             schema: schema,
-            // Switch to .private("iCloud.work.spyglee.ledger") once iCloud is enabled on a paid team
-            cloudKitDatabase: .none
+            cloudKitDatabase: .private("iCloud.work.spyglee.ledger")
         )
         do {
             let container = try ModelContainer(for: schema, configurations: configuration)

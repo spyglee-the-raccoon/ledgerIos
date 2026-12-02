@@ -41,11 +41,18 @@ struct CollectionDraft {
 
 @Model
 final class TransactionCollection: Identifiable {
-    var id: UUID
-    var name: String
-    var systemImage: String
-    var color: CategoryColor
-    var transactions: [Transaction]
+    var id: UUID = UUID()
+    var name: String = ""
+    var systemImage: String = "globe"
+    var color: CategoryColor = CategoryColor.blue
+    // CloudKit requires optional relationships with an inverse; `originalName` keeps existing local data.
+    @Relationship(deleteRule: .nullify, originalName: "transactions", inverse: \Transaction.collections)
+    var storedTransactions: [Transaction]? = []
+
+    var transactions: [Transaction] {
+        get { storedTransactions ?? [] }
+        set { storedTransactions = newValue }
+    }
 
     init(id: UUID = UUID(), name: String, systemImage: String, color: CategoryColor, transactions: [Transaction]) {
         self.id = id

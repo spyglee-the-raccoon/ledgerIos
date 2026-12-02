@@ -50,6 +50,12 @@ final class Source {
 
     @Relationship(deleteRule: .nullify, inverse: \MerchantCategory.source)
     var merchantMappings: [MerchantCategory]? = []
+
+    @Relationship(deleteRule: .nullify, inverse: \PlannedTransaction.source)
+    var outgoingPlannedTransactions: [PlannedTransaction]? = []
+
+    @Relationship(deleteRule: .nullify, inverse: \PlannedTransaction.destination)
+    var incomingPlannedTransactions: [PlannedTransaction]? = []
     
     init(name: String = "", systemImage: String = "plus", initValue: Decimal = 0.0,  color: CategoryColor = .blue ) {
         self.name = name

@@ -29,6 +29,10 @@ struct MainChartView: View {
     @Query private var categories: [Category]
     
     @State private var selectedID: SliceID?
+    @State private var revealProgress: Double = 0
+    @State private var showsCenterLabel = false
+    @State private var ringFrame: CGRect = .zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let innerRadiusRatio: CGFloat = 0.618
     private let month: DateInterval
@@ -162,6 +166,7 @@ struct MainChartView: View {
                             }
                         }
                         .position(x: frame.midX, y: frame.midY)
+                        .opacity(showsCenterLabel ? 1 : 0)
                     } else {
                         VStack {
                             Group {
@@ -178,12 +183,60 @@ struct MainChartView: View {
                                 .font(.title.bold())
                                 .foregroundColor(.primary)
                         }.position(x: frame.midX, y: frame.midY)
+                        .opacity(showsCenterLabel ? 1 : 0)
                     }
                 }
             }
+            .onGeometryChange(for: CGRect.self) { geometry in
+                chartProxy.plotFrame.map { geometry[$0] } ?? .zero
+            } action: { frame in
+                ringFrame = frame
+            }
         }
+            .mask {
+                SweepRevealShape(progress: revealProgress, center: CGPoint(x: ringFrame.midX, y: ringFrame.midY))
+            }
+            .onAppear {
+                guard !reduceMotion else {
+                    revealProgress = 1
+                    showsCenterLabel = true
+                    return
+                }
+                withAnimation(.easeInOut(duration: 0.6)) {
+                    revealProgress = 1
+                } completion: {
+                    withAnimation(.easeIn(duration: 0.2)) {
+                        showsCenterLabel = true
+                    }
+                }
+            }
             .animation(.snappy, value: selected?.id)
             .padding()
+    }
+}
+
+private struct SweepRevealShape: Shape {
+    var progress: Double
+    var center: CGPoint
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let radius = hypot(rect.width, rect.height)
+        var path = Path()
+        path.move(to: center)
+        path.addArc(
+            center: center,
+            radius: radius,
+            startAngle: .degrees(-90),
+            endAngle: .degrees(-90 + 360 * progress),
+            clockwise: false
+        )
+        path.closeSubpath()
+        return path
     }
 }
 

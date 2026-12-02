@@ -33,8 +33,10 @@ class ShareViewController: UIViewController {
         Task {
             let text = await recognizeSharedReceipt()
             if let url = ReceiptShareURL.make(text: text) {
-                openMainApp(url)
+                await openMainApp(url)
             }
+            // Only finish once the open has been handed off; completing earlier tears the
+            // extension down before the system gets to launch the main app.
             extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
         }
     }
@@ -54,7 +56,7 @@ class ShareViewController: UIViewController {
             SharedReceiptPhotos.save([])
             return ""
         }
-        SharedReceiptPhotos.save(UIImage(data: data).flatMap(SharedReceiptPhotos.photoData(from:)).map { [$0] } ?? [])
+        SharedReceiptPhotos.save(SharedReceiptPhotos.photoData(fromEncoded: data).map { [$0] } ?? [])
         return await recognizeText(in: data)
     }
 
@@ -110,11 +112,13 @@ class ShareViewController: UIViewController {
     private static let pdfRenderScale: CGFloat = 3
 
     /// Extensions can't use `UIApplication.shared`, so walk the responder chain to reach the host application.
-    private func openMainApp(_ url: URL) {
+    private func openMainApp(_ url: URL) async {
         var responder: UIResponder? = self
         while let current = responder {
             if let application = current as? UIApplication {
-                application.open(url, options: [:], completionHandler: nil)
+                await withCheckedContinuation { continuation in
+                    application.open(url, options: [:]) { _ in continuation.resume() }
+                }
                 return
             }
             responder = current.next

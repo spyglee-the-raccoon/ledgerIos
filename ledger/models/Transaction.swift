@@ -54,6 +54,7 @@ final class Transaction {
     var plannedTransaction: PlannedTransaction?
     @Relationship(deleteRule: .cascade, inverse: \ReceiptItem.transaction) var receiptItems: [ReceiptItem]? = []
     @Relationship(deleteRule: .cascade, inverse: \ReceiptPhoto.transaction) var receiptPhotos: [ReceiptPhoto]? = []
+    var collections: [TransactionCollection]? = []
 
     init(amount: Decimal, kind: TransactionKind, source: Source? = nil, destination: Source? = nil, note: String, date: Date, category: Category? = nil, plannedTransaction: PlannedTransaction? = nil) {
         self.amount = amount

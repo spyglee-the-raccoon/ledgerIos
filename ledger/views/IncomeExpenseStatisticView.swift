@@ -177,7 +177,7 @@ func makeStatisticPreviewContainer() -> ModelContainer {
     do {
         container = try ModelContainer(
             for: Source.self, Transaction.self, Category.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
     } catch {
         fatalError("Failed to create preview container: \(error)")
