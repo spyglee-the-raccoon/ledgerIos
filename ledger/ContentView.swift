@@ -12,6 +12,7 @@ import SwiftData
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
+    @Environment(SubscriptionManager.self) private var subscriptionManager
     @State private var blurRadius: CGFloat = 0
     @AppStorage(AppLock.storageKey) private var isBiometricsRequired: Bool = false
     @State private var isLocked: Bool = UserDefaults.standard.bool(forKey: AppLock.storageKey)
@@ -44,7 +45,11 @@ struct ContentView: View {
                 if isLocked { unlock() }
             }
             .onChange(of: scenePhase, initial: true) { _, phase in
-                if phase == .active { try? RecurrenceEngine.generateDue(in: modelContext) }
+                if phase == .active {
+                    try? RecurrenceEngine.generateDue(in: modelContext)
+                    // Catches a subscription that expired while the app was in the background.
+                    Task { await subscriptionManager.refreshEntitlements() }
+                }
                 // Widgets are only visible outside the app, so refresh them when leaving it.
                 if phase == .active || phase == .background {
                     WidgetSnapshotWriter.update(in: modelContext)
@@ -68,4 +73,7 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
+        .environment(SubscriptionManager())
+        .environment(FirstScanPaywall())
+        .environment(ReviewPrompter())
 }

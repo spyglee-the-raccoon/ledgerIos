@@ -26,6 +26,8 @@ struct SavingStatisticView: View {
     private let visibleMonths = 6
 
     @State private var selectedDate: Date?
+    @Environment(SubscriptionManager.self) private var subscriptionManager
+    @State private var isPaywallPresented = false
 
     private func selectedEntry(in data: [SavingsByMonth]) -> SavingsByMonth? {
         guard let selectedDate,
@@ -86,12 +88,22 @@ struct SavingStatisticView: View {
     }
 
     var body: some View {
-        let data = savingsByMonth
+        let all = savingsByMonth
+        let start = subscriptionManager.access.statisticsStart()
+        let data = start.map { start in all.filter { $0.month >= start } } ?? all
         let selected = selectedEntry(in: data)
 
         List {
             Section {
                 chart(data: data, selected: selected)
+            }
+            // Free users see the current month; earlier months are part of Ledger Pro.
+            if data.count < all.count {
+                Section {
+                    ProLockedRow(title: "statistics_earlier_months") {
+                        isPaywallPresented = true
+                    }
+                }
             }
 
             if let selected {
@@ -123,6 +135,9 @@ struct SavingStatisticView: View {
             }
         }
         .navigationTitle("savings")
+        .sheet(isPresented: $isPaywallPresented) {
+            PaywallView()
+        }
     }
 
     private func chart(data: [SavingsByMonth], selected: SavingsByMonth?) -> some View {
@@ -189,5 +204,7 @@ struct SavingStatisticView: View {
 #Preview {
     NavigationStack {
         SavingStatisticView()
-    }.modelContainer(makeStatisticPreviewContainer())
+    }
+    .modelContainer(makeStatisticPreviewContainer())
+    .environment(SubscriptionManager())
 }

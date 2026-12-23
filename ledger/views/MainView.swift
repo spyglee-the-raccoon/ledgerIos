@@ -5,6 +5,7 @@
 //  Created by Maksym Bahrov on 10.09.2026..
 //
 
+import StoreKit
 import SwiftUI
 import SwiftData
 
@@ -22,6 +23,11 @@ struct MainView: View {
     @Environment(\.colorScheme) var colorScheme: ColorScheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) var sizeClass
+    @Environment(FirstScanPaywall.self) private var firstScanPaywall
+    @Environment(ReviewPrompter.self) private var reviewPrompter
+    @Environment(\.requestReview) private var requestReview
+    /// A pending rating request; anything the person starts doing cancels it.
+    @State private var reviewTask: Task<Void, Never>?
 
     /// While the app lock is shown, quick actions wait instead of opening a sheet over it.
     var isLocked = false
@@ -75,6 +81,12 @@ struct MainView: View {
                 sharedReceiptText = nil
                 sharedReceiptPhotos = []
                 startsScanning = false
+                // The scan is saved and its sheet is gone, so nothing can be interrupted.
+                firstScanPaywall.presentIfPending()
+                if firstScanPaywall.isPresented {
+                    reviewPrompter.block(.paywall)
+                }
+                scheduleReviewRequest()
             }) { sheet in
                 switch sheet {
                 case .add: NavigationStack {
@@ -89,6 +101,11 @@ struct MainView: View {
                 case .incomes: IncomesView()
                 }
             }
+            .sheet(isPresented: Bindable(firstScanPaywall).isPresented) {
+                PaywallView()
+            }
+            // Leaving the main screen, e.g. for Settings, cancels a pending rating request.
+            .onDisappear { reviewTask?.cancel() }
             .navigationDestination(item: $destination) { destination in
                 switch destination {
                 case .budgeting: BudgetingView()
@@ -104,6 +121,13 @@ struct MainView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active { refreshCurrentMonth() }
+            reviewTask?.cancel()
+        }
+        .onChange(of: activeSheet) { _, sheet in
+            if sheet != nil { reviewTask?.cancel() }
+        }
+        .onChange(of: destination) { _, destination in
+            if destination != nil { reviewTask?.cancel() }
         }
         .onOpenURL { url in
             if let route = AppRoute(url: url) {
@@ -165,7 +189,27 @@ struct MainView: View {
             }
     }
 
+    /// Nothing else is open and the person is looking at the main screen.
+    private var isCalm: Bool {
+        activeSheet == nil && destination == nil && !firstScanPaywall.isPresented
+            && scenePhase == .active && !isLocked
+    }
+
+    /// Asks for a rating about two seconds after a save, if every rule allows it and the
+    /// main screen is still calm. Apple decides whether the prompt appears; only the request is recorded.
+    private func scheduleReviewRequest() {
+        reviewTask?.cancel()
+        guard reviewPrompter.shouldRequest() else { return }
+        reviewTask = Task {
+            try? await Task.sleep(for: ReviewPromptRules.delayAfterSave)
+            guard !Task.isCancelled, isCalm, reviewPrompter.shouldRequest() else { return }
+            reviewPrompter.recordRequest()
+            requestReview()
+        }
+    }
+
     private func shiftMonth(by value: Int) {
+        reviewTask?.cancel()
         guard let date = Calendar.current.date(byAdding: .month, value: value, to: currentMonth.start) else { return }
         withAnimation(.snappy) {
             currentMonth = DateInterval.month(containing: date)
@@ -274,4 +318,7 @@ func makeMainViewPreviewContainer() -> ModelContainer {
 #Preview {
     MainView()
         .modelContainer(makeMainViewPreviewContainer())
+        .environment(SubscriptionManager())
+        .environment(FirstScanPaywall())
+        .environment(ReviewPrompter())
 }

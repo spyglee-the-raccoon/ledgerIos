@@ -270,3 +270,22 @@ struct SeededDefaultsMergeTests {
         #expect(remaining == [own.category.persistentModelID])
     }
 }
+
+@MainActor
+struct CollectionDeletionTests {
+    @Test func deletingCollectionKeepsItsTransactions() throws {
+        let container = try makeTestContainer()
+        let context = container.mainContext
+        let transaction = Transaction(amount: 12, kind: .expense, note: "", date: date(2026, 12, 2))
+        let collection = TransactionCollection(name: "Trip", systemImage: "globe", color: .blue, transactions: [transaction])
+        context.insert(collection)
+        try context.save()
+
+        context.delete(collection)
+        try context.save()
+
+        #expect(try context.fetchCount(FetchDescriptor<TransactionCollection>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<Transaction>()) == 1)
+        #expect(transaction.collections?.isEmpty ?? true)
+    }
+}

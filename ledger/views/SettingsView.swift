@@ -5,6 +5,7 @@
 //  Created by Maksym Bahrov on 14.09.2026..
 //
 
+import StoreKit
 import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
@@ -28,10 +29,18 @@ struct SettingsView: View {
     @State private var exportedCount: Int?
     @State private var exportError: String?
     @State private var isPaywallPresented = false
+    @State private var isManagingSubscription = false
     @Environment(SubscriptionManager.self) private var subscriptionManager
+    @Environment(ReviewPrompter.self) private var reviewPrompter
+    @Environment(\.openURL) private var openURL
+    @State private var isMailUnavailable = false
+    #if DEBUG
+    @AppStorage(DebugAccess.actsAsLegacyUserKey) private var actsAsLegacyUser = false
+    #endif
 
     var body: some View {
         List {
+            proSection
             Section {
                 NavigationLink(destination: CategoriesView()) {
                     Image(systemName: "square.grid.2x2")
@@ -105,8 +114,36 @@ struct SettingsView: View {
                     PriceComparisonView()
                 }
             }
+            feedbackSection
+            #if DEBUG
+            Section {
+                Toggle(isOn: Bindable(subscriptionManager).debugActsAsSubscriber) {
+                    Text(verbatim: "Act as a Pro subscriber")
+                }
+                Toggle(isOn: $actsAsLegacyUser) {
+                    Text(verbatim: "Act as a 1.0 user")
+                }
+            } header: {
+                Text(verbatim: "Debug")
+            } footer: {
+                Text(verbatim: "Debug builds only. Pro unlocks every Pro feature without a purchase; StoreKit and Restore Purchases still use real transactions. 1.0 user grants unlimited scanning as if this Apple Account first installed Ledger 1.0.")
+            }
+            #endif
         }
         .navigationTitle("settings")
+        .manageSubscriptionsSheet(isPresented: $isManagingSubscription)
+        // An error in this session rules out a rating request.
+        .onChange(of: importError) { _, error in
+            if error != nil { reviewPrompter.block(.error) }
+        }
+        .onChange(of: exportError) { _, error in
+            if error != nil { reviewPrompter.block(.error) }
+        }
+        .alert("feedback_no_mail_title", isPresented: $isMailUnavailable) {
+            Button("OK") {}
+        } message: {
+            Text("feedback_no_mail_message \(FeedbackLinks.feedbackAddress)")
+        }
         .sheet(isPresented: $isPaywallPresented) {
             PaywallView()
         }
@@ -170,32 +207,87 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder
+    /// Every statistic opens for everyone; free users see a preview inside.
     private func statisticLink<Destination: View>(
         _ title: LocalizedStringKey,
         systemImage: String,
         color: Color,
         @ViewBuilder destination: () -> Destination
     ) -> some View {
-        if subscriptionManager.isSubscribed {
-            NavigationLink(destination: destination()) {
-                Image(systemName: systemImage)
-                    .foregroundStyle(color)
-                Text(title)
-            }
-        } else {
-            Button {
-                isPaywallPresented = true
-            } label: {
+        NavigationLink(destination: destination()) {
+            Image(systemName: systemImage)
+                .foregroundStyle(color)
+            Text(title)
+        }
+    }
+
+    /// Shown to everyone; nobody is steered away from the App Store towards feedback.
+    private var feedbackSection: some View {
+        Section {
+            Link(destination: FeedbackLinks.writeReviewURL) {
                 HStack {
-                    Image(systemName: systemImage)
-                        .foregroundStyle(color)
-                    Text(title)
+                    Image(systemName: "star")
+                        .foregroundStyle(.yellow)
+                    Text("rate_ledger")
                         .foregroundStyle(.primary)
-                    Spacer()
-                    Image(systemName: "lock.fill")
-                        .foregroundStyle(.secondary)
                 }
+            }
+            Button(action: sendFeedback) {
+                HStack {
+                    Image(systemName: "envelope")
+                        .foregroundStyle(.blue)
+                    Text("send_feedback")
+                        .foregroundStyle(.primary)
+                }
+            }
+        }
+    }
+
+    private func sendFeedback() {
+        guard let url = FeedbackLinks.currentFeedbackEmail else {
+            isMailUnavailable = true
+            return
+        }
+        openURL(url) { accepted in
+            if !accepted { isMailUnavailable = true }
+        }
+    }
+
+    @ViewBuilder
+    private var proSection: some View {
+        Section {
+            if subscriptionManager.isSubscribed {
+                Button {
+                    isManagingSubscription = true
+                } label: {
+                    LabeledContent {
+                        Text("ledger_pro_active")
+                    } label: {
+                        Label("ledger_pro", systemImage: "star.circle.fill")
+                    }
+                }
+                .tint(.primary)
+            } else {
+                Button {
+                    isPaywallPresented = true
+                } label: {
+                    LabeledContent {
+                        Image(systemName: "chevron.right")
+                            .foregroundStyle(.tertiary)
+                    } label: {
+                        Label {
+                            Text("ledger_pro")
+                        } icon: {
+                            Image(systemName: "star.circle.fill")
+                                .foregroundStyle(.blue)
+                        }
+                    }
+                }
+                .tint(.primary)
+            }
+        } footer: {
+            if subscriptionManager.isSubscribed {
+                Text("ledger_pro_manage_footer")
             }
         }
     }
@@ -250,4 +342,5 @@ struct SettingsView: View {
     SettingsView()
         .modelContainer(makeMainViewPreviewContainer())
         .environment(SubscriptionManager())
+        .environment(ReviewPrompter())
 }

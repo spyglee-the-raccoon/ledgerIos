@@ -128,7 +128,7 @@ struct AddPlannedTransactionView: View {
             .pickerStyle(.segmented)
 
             Section("amount") {
-                TextField("amount", value: $draft.amount, format: .number)
+                DecimalField("amount", value: $draft.amount)
                     .keyboardType(.decimalPad)
             }
 

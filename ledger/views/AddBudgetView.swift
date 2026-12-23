@@ -73,7 +73,7 @@ struct AddBudgetView: View {
             }
 
             Section("monthly_limit") {
-                TextField("amount", value: $draft.limit, format: .number)
+                DecimalField("amount", value: $draft.limit)
                     .keyboardType(.decimalPad)
             }
 

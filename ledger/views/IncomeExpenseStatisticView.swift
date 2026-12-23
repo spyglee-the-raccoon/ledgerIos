@@ -24,6 +24,8 @@ struct IncomeExpenseStatisticView: View {
     private let visibleMonths = 6
 
     @State private var selectedDate: Date?
+    @Environment(SubscriptionManager.self) private var subscriptionManager
+    @State private var isPaywallPresented = false
 
     private func selectedEntry(in data: [InExByMonth]) -> InExByMonth? {
         guard let selectedDate,
@@ -60,13 +62,31 @@ struct IncomeExpenseStatisticView: View {
     }
     
     var body: some View {
+        let all = incomesExpensesByMonth
+        let start = subscriptionManager.access.statisticsStart()
+        let data = start.map { start in all.filter { $0.month >= start } } ?? all
         ScrollView {
             VStack(alignment: .leading) {
-                chart
+                chart(data: data)
+                earlierMonthsRow(hidden: data.count < all.count)
                 explanation
             }
         }
         .navigationTitle("income_expense")
+        .sheet(isPresented: $isPaywallPresented) {
+            PaywallView()
+        }
+    }
+
+    /// Free users see the current month; earlier months are part of Ledger Pro.
+    @ViewBuilder
+    private func earlierMonthsRow(hidden: Bool) -> some View {
+        if hidden {
+            ProLockedRow(title: "statistics_earlier_months") {
+                isPaywallPresented = true
+            }
+            .padding(.horizontal)
+        }
     }
 
     private var explanation: some View {
@@ -83,8 +103,7 @@ struct IncomeExpenseStatisticView: View {
     }
 
     @ViewBuilder
-    private var chart: some View {
-        let data = incomesExpensesByMonth
+    private func chart(data: [InExByMonth]) -> some View {
         let selected = selectedEntry(in: data)
 
         Chart {
@@ -202,4 +221,5 @@ func makeStatisticPreviewContainer() -> ModelContainer {
         IncomeExpenseStatisticView()
     }
     .modelContainer(makeStatisticPreviewContainer())
+    .environment(SubscriptionManager())
 }

@@ -97,7 +97,9 @@ class ShareViewController: UIViewController {
         request.textRecognitionOptions.automaticallyDetectLanguage = true
         request.textRecognitionOptions.useLanguageCorrection = false
         let observations = try? await request.perform(on: imageData)
-        return observations?.first?.document.text.transcript ?? ""
+        let text = observations?.first.map(ReceiptTextLayout.text(of:)) ?? ""
+        ReceiptDebugLog.log("Recognized rows", text)
+        return text
     }
 
     private func loadData(of type: UTType, from provider: NSItemProvider) async -> Data? {

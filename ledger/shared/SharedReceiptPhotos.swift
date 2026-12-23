@@ -4,7 +4,9 @@
 //
 
 import ImageIO
+import os
 import UIKit
+import Vision
 
 enum SharedReceiptPhotos {
     private static let appGroup = "group.work.spyglee.ledger"
@@ -62,5 +64,69 @@ enum SharedReceiptPhotos {
             index += 1
         }
         return pages
+    }
+}
+
+/// One recognized line of text and where it sits on the page, in Vision's
+/// normalized coordinates (origin at the lower left).
+struct ReceiptTextFragment: Sendable {
+    let text: String
+    let frame: CGRect
+}
+
+/// Rebuilds receipt rows from text positions. A document transcript can put the
+/// right-aligned price column into its own block, which separates a product name
+/// from its price; joining fragments that share a baseline keeps each row together.
+enum ReceiptTextLayout {
+    /// Recognized text of one page, one printed row per line.
+    static func text(of document: DocumentObservation) -> String {
+        let fragments = document.document.text.lines.compactMap { line -> ReceiptTextFragment? in
+            guard let text = line.topCandidates(1).first?.string else { return nil }
+            return ReceiptTextFragment(text: text, frame: line.boundingBox.cgRect)
+        }
+        guard !fragments.isEmpty else { return document.document.text.transcript }
+        return rows(from: fragments).joined(separator: "\n")
+    }
+
+    /// Groups fragments whose vertical centers are within half a line height of each
+    /// other, top to bottom, and joins each row left to right.
+    static func rows(from fragments: [ReceiptTextFragment]) -> [String] {
+        let sorted = fragments
+            .filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+            .sorted { $0.frame.midY > $1.frame.midY }
+        var rows: [[ReceiptTextFragment]] = []
+        for fragment in sorted {
+            if let row = rows.last, belongs(fragment, to: row) {
+                rows[rows.count - 1].append(fragment)
+            } else {
+                rows.append([fragment])
+            }
+        }
+        return rows.map { row in
+            row.sorted { $0.frame.minX < $1.frame.minX }
+                .map { $0.text.trimmingCharacters(in: .whitespaces) }
+                .joined(separator: "   ")
+        }
+    }
+
+    private static func belongs(_ fragment: ReceiptTextFragment, to row: [ReceiptTextFragment]) -> Bool {
+        let rowMidY = row.map(\.frame.midY).reduce(0, +) / CGFloat(row.count)
+        let height = min(row.map(\.frame.height).min() ?? 0, fragment.frame.height)
+        return abs(fragment.frame.midY - rowMidY) < height / 2
+    }
+}
+
+/// Logs each receipt-reading stage in debug builds only; receipt contents are
+/// never logged in release builds.
+enum ReceiptDebugLog {
+    #if DEBUG
+    private static let logger = Logger(subsystem: "work.spyglee.ledger", category: "Receipt")
+    #endif
+
+    static func log(_ stage: String, _ message: @autoclosure () -> String) {
+        #if DEBUG
+        let message = message()
+        logger.debug("\(stage, privacy: .public):\n\(message, privacy: .private)")
+        #endif
     }
 }

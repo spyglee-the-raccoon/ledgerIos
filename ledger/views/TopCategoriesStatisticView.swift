@@ -23,6 +23,8 @@ struct TopCategoriesStatisticView: View {
     private let visibleMonths = 6
 
     @State private var selectedDate: Date?
+    @Environment(SubscriptionManager.self) private var subscriptionManager
+    @State private var isPaywallPresented = false
 
     init() {
         let expense = TransactionKind.expense
@@ -77,13 +79,32 @@ struct TopCategoriesStatisticView: View {
     }
 
     var body: some View {
+        let categories = topCategories
+        let all = spendingByMonth(for: categories)
+        let start = subscriptionManager.access.statisticsStart()
+        let data = start.map { start in all.filter { $0.month >= start } } ?? all
         ScrollView {
             VStack(alignment: .leading) {
-                chart
+                chart(categories: categories, data: data)
+                earlierMonthsRow(hidden: data.count < all.count)
                 explanation
             }
         }
         .navigationTitle("top categories")
+        .sheet(isPresented: $isPaywallPresented) {
+            PaywallView()
+        }
+    }
+
+    /// Free users see the current month; earlier months are part of Ledger Pro.
+    @ViewBuilder
+    private func earlierMonthsRow(hidden: Bool) -> some View {
+        if hidden {
+            ProLockedRow(title: "statistics_earlier_months") {
+                isPaywallPresented = true
+            }
+            .padding(.horizontal)
+        }
     }
 
     private var explanation: some View {
@@ -100,9 +121,7 @@ struct TopCategoriesStatisticView: View {
     }
 
     @ViewBuilder
-    private var chart: some View {
-        let categories = topCategories
-        let data = spendingByMonth(for: categories)
+    private func chart(categories: [Category], data: [CategorySpending]) -> some View {
         let selected = selectedMonth(in: data)
 
         Chart {
@@ -183,4 +202,5 @@ struct TopCategoriesStatisticView: View {
         TopCategoriesStatisticView()
     }
     .modelContainer(makeMainViewPreviewContainer())
+    .environment(SubscriptionManager())
 }

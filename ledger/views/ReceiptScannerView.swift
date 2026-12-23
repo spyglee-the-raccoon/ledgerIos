@@ -16,6 +16,8 @@ struct ReceiptScannerView: UIViewControllerRepresentable {
     var onPagesScanned: ([Data]) -> Void
     var onTextRecognized: (String) -> Void
     var onDismiss: () -> Void
+    /// Called when the camera itself fails, as opposed to the user cancelling.
+    var onFailure: () -> Void = {}
 
     func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
         let viewController = VNDocumentCameraViewController()
@@ -30,7 +32,8 @@ struct ReceiptScannerView: UIViewControllerRepresentable {
             onScanFinished: onScanFinished,
             onPagesScanned: onPagesScanned,
             onTextRecognized: onTextRecognized,
-            onDismiss: onDismiss
+            onDismiss: onDismiss,
+            onFailure: onFailure
         )
     }
 
@@ -39,17 +42,20 @@ struct ReceiptScannerView: UIViewControllerRepresentable {
         let onPagesScanned: ([Data]) -> Void
         let onTextRecognized: (String) -> Void
         let onDismiss: () -> Void
+        let onFailure: () -> Void
 
         init(
             onScanFinished: @escaping () -> Void,
             onPagesScanned: @escaping ([Data]) -> Void,
             onTextRecognized: @escaping (String) -> Void,
-            onDismiss: @escaping () -> Void
+            onDismiss: @escaping () -> Void,
+            onFailure: @escaping () -> Void
         ) {
             self.onScanFinished = onScanFinished
             self.onPagesScanned = onPagesScanned
             self.onTextRecognized = onTextRecognized
             self.onDismiss = onDismiss
+            self.onFailure = onFailure
         }
 
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
@@ -77,6 +83,7 @@ struct ReceiptScannerView: UIViewControllerRepresentable {
 
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
             print("Document camera failed: \(error)")
+            onFailure()
             onDismiss()
         }
 
@@ -86,7 +93,9 @@ struct ReceiptScannerView: UIViewControllerRepresentable {
             request.textRecognitionOptions.useLanguageCorrection = false
 
             let observations = try await request.perform(on: image)
-            return observations.first?.document.text.transcript ?? ""
+            let text = observations.first.map(ReceiptTextLayout.text(of:)) ?? ""
+            ReceiptDebugLog.log("Recognized rows", text)
+            return text
         }
     }
 }

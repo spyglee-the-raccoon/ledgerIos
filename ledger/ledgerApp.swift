@@ -14,6 +14,8 @@ struct budget_trackerApp: App {
     // The notification center holds its delegate weakly, so keep it alive here.
     private let notificationDelegate = ForegroundNotificationDelegate()
     @State private var subscriptionManager = SubscriptionManager()
+    @State private var firstScanPaywall = FirstScanPaywall()
+    @State private var reviewPrompter = ReviewPrompter()
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
@@ -26,7 +28,13 @@ struct budget_trackerApp: App {
         WindowGroup {
             ContentView()
                 .environment(subscriptionManager)
-                .task { await subscriptionManager.observeEntitlements() }
+                .environment(firstScanPaywall)
+                .environment(reviewPrompter)
+                .task { await subscriptionManager.observeTransactionUpdates() }
+                .task { await subscriptionManager.observeSubscriptionStatus() }
+                .task { await subscriptionManager.verifyOriginalPurchase() }
+                .task { await subscriptionManager.loadProducts() }
+                .task { await subscriptionManager.scanCounter.observeCloudChanges() }
                 .task { await DefaultData.mergeSeededDuplicates(in: modelContainer) }
         }
         .modelContainer(modelContainer)

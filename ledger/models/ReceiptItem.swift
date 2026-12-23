@@ -20,15 +20,20 @@ final class ReceiptItem {
     var totalPrice: Decimal = 0
     /// Order of the line on the receipt.
     var position: Int = 0
+    /// True when the price couldn't be verified against the receipt and the user hasn't
+    /// confirmed it yet; such prices are left out of the price history. Items saved before
+    /// this check existed default to false, so they keep counting as before.
+    var needsReview: Bool = false
     var transaction: Transaction?
 
-    init(name: String, quantity: Decimal, unitPrice: Decimal, totalPrice: Decimal, position: Int) {
+    init(name: String, quantity: Decimal, unitPrice: Decimal, totalPrice: Decimal, position: Int, needsReview: Bool = false) {
         self.name = name
         self.normalizedName = Self.normalize(name)
         self.quantity = quantity
         self.unitPrice = unitPrice
         self.totalPrice = totalPrice
         self.position = position
+        self.needsReview = needsReview
     }
 
     /// Case-, diacritic- and spacing-insensitive name, so OCR differences such as

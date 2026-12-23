@@ -156,7 +156,8 @@ struct ReceiptItemEditorView: View {
     }
 
     private var isValid: Bool {
-        !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && item.quantity > 0 && item.totalPrice >= 0
+        // Discount and refund lines have negative amounts.
+        !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && item.quantity > 0
     }
 
     /// Keeps the line total in step with quantity × unit price; the total can still
@@ -182,17 +183,17 @@ struct ReceiptItemEditorView: View {
                 }
                 Section {
                     LabeledContent("quantity") {
-                        TextField("quantity", value: $item.quantity, format: .number)
+                        DecimalField("quantity", value: $item.quantity)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                     }
                     LabeledContent("unit_price") {
-                        TextField("unit_price", value: $item.unitPrice, format: .number)
+                        DecimalField("unit_price", value: $item.unitPrice)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                     }
                     LabeledContent("total_price") {
-                        TextField("total_price", value: $item.totalPrice, format: .number)
+                        DecimalField("total_price", value: $item.totalPrice)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                     }

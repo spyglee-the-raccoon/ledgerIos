@@ -21,6 +21,21 @@ struct ParsedReceiptItem: Identifiable, Sendable {
     var quantity: Decimal
     var unitPrice: Decimal
     var totalPrice: Decimal
+    /// Set when the amounts couldn't be verified against the receipt; such prices stay
+    /// out of the price history until the user confirms them.
+    var needsReview = false
+}
+
+/// Reads product lines from receipt text. The app uses the on-device model;
+/// tests use a stub, so parsing and checking run without Apple Intelligence.
+protocol ReceiptItemExtracting: Sendable {
+    func items(from text: String) async -> [ParsedReceiptItem]
+}
+
+struct ModelReceiptItemExtractor: ReceiptItemExtracting {
+    func items(from text: String) async -> [ParsedReceiptItem] {
+        await ReceiptParser.parseItems(text)
+    }
 }
 
 enum ReceiptParser {
@@ -29,6 +44,27 @@ enum ReceiptParser {
     /// Recognizes the purchased product lines. Runs as a separate request so a long
     /// item list can't push the total, date and category out of the model's context.
     /// Returns an empty list when the on-device model isn't available.
+    /// Recognizes the items and checks them against the receipt text and total.
+    static func readItems(
+        _ text: String,
+        total: Decimal?,
+        extractor: any ReceiptItemExtracting = ModelReceiptItemExtractor()
+    ) async -> ReceiptItemCheck {
+        let extracted = await extractor.items(from: text)
+        ReceiptDebugLog.log("Model items", describe(extracted))
+        let check = ReceiptCheck.check(extracted, text: text, total: total)
+        ReceiptDebugLog.log(
+            check.isVerified ? "Verified items" : "Unverified items",
+            "total \(check.receiptTotal.map { "\($0)" } ?? "unread"), items \(check.itemsTotal)\n" + describe(check.items)
+        )
+        return check
+    }
+
+    private static func describe(_ items: [ParsedReceiptItem]) -> String {
+        items.map { "\($0.needsReview ? "?" : " ") \($0.name) | \($0.quantity) x \($0.unitPrice) = \($0.totalPrice)" }
+            .joined(separator: "\n")
+    }
+
     static func parseItems(_ text: String) async -> [ParsedReceiptItem] {
         guard SystemLanguageModel.default.isAvailable else { return [] }
         let session = LanguageModelSession(instructions: """
@@ -38,7 +74,9 @@ enum ReceiptParser {
             then quantity × unit price and the line total; weighed goods show the weight in kg as the quantity. \
             Skip totals, subtotals, VAT/tax (PDV, ПДВ, PTU) tables, payment, change, card, \
             loyalty points and store information lines. \
-            If a discount line directly follows a product, subtract it from that product's line total.
+            List a discount or refund line as its own item with a negative line total, e.g. -0.50, \
+            and a bottle deposit (POVRATNA NAKNADA, KAUCJA) as its own item. \
+            Take the quantity, unit price and line total of an item from the same printed row.
             """)
 
         do {
@@ -68,12 +106,12 @@ enum ReceiptParser {
             ),
             DynamicGenerationSchema.Property(
                 name: "unitPrice",
-                description: "Price of one piece or one kg, digits with a dot as decimal separator, e.g. 1.29; empty if not printed",
+                description: "Price of one piece or one kg, digits with a dot as decimal separator, e.g. 1.29; negative for a discount; empty if not printed",
                 schema: DynamicGenerationSchema(type: String.self)
             ),
             DynamicGenerationSchema.Property(
                 name: "totalPrice",
-                description: "Line total paid for this product, digits with a dot as decimal separator, e.g. 2.58",
+                description: "Line total paid for this product, digits with a dot as decimal separator, e.g. 2.58; negative for a discount, e.g. -0.50",
                 schema: DynamicGenerationSchema(type: String.self)
             )
         ])
@@ -94,15 +132,17 @@ enum ReceiptParser {
         guard name.contains(where: \.isLetter) else { return nil }
 
         let quantity = (try? content.value(String.self, forProperty: "quantity")).flatMap(decimal(from:)) ?? 1
-        let unitPrice = (try? content.value(String.self, forProperty: "unitPrice")).flatMap(decimal(from:))
-        let totalPrice = (try? content.value(String.self, forProperty: "totalPrice")).flatMap(decimal(from:))
+        let unitPrice = (try? content.value(String.self, forProperty: "unitPrice")).flatMap(signedDecimal(from:))
+        let totalPrice = (try? content.value(String.self, forProperty: "totalPrice")).flatMap(signedDecimal(from:))
 
         guard let total = totalPrice ?? unitPrice.map({ $0 * quantity }) else { return nil }
         return ParsedReceiptItem(
             name: name,
             quantity: quantity,
             unitPrice: unitPrice ?? total / quantity,
-            totalPrice: total
+            totalPrice: total,
+            // A unit price worked out from the total wasn't read from the receipt.
+            needsReview: unitPrice == nil
         )
     }
 
@@ -209,7 +249,7 @@ enum ReceiptParser {
         ).content
     }
 
-    private static let totalKeywords = [
+    static let totalKeywords = [
         // Croatian / English
         "za platiti", "za uplatu", "sveukupno", "ukupno", "total",
         // Ukrainian
@@ -218,7 +258,7 @@ enum ReceiptParser {
         "do zapłaty", "do zaplaty", "razem", "suma"
     ]
 
-    private static let excludedKeywords = [
+    static let excludedKeywords = [
         // Croatian
         "pdv", "porez", "osnovica",
         // Ukrainian
@@ -324,6 +364,12 @@ enum ReceiptParser {
             return nil
         }
         return value
+    }
+
+    /// An amount that may be negative, written as -0,50 or 0,50- on receipts.
+    static func signedDecimal(from string: String) -> Decimal? {
+        guard let value = decimal(from: string) else { return nil }
+        return string.contains("-") ? -value : value
     }
 
     private static func isoDay(from string: String) -> DateComponents? {

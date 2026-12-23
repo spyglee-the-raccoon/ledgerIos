@@ -90,7 +90,7 @@ struct AddSourceView: View {
                                 .frame(width: 28)
                         }
                         .buttonStyle(.borderless)
-                        TextField("initial_value", value: $draft.initValue, format: .number)
+                        DecimalField("initial_value", value: $draft.initValue)
                             .keyboardType(.decimalPad)
                             .autocorrectionDisabled()
                             .submitLabel(.done)

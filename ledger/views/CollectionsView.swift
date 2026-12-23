@@ -23,10 +23,18 @@ func getTotal (for transactions: [Transaction]) -> Decimal {
 }
 
 struct CollectionsView: View {
+    @Environment(\.modelContext) var modelContext
     @Query var collections: [TransactionCollection]
-    
+
     var currency: String { Locale.current.currency?.identifier ?? "EUR" }
-    
+
+    /// Deletes only the collections; their transactions stay, since the relationship nullifies.
+    func deleteCollection(_ indexSet: IndexSet) {
+        for index in indexSet {
+            modelContext.delete(collections[index])
+        }
+    }
+
     var body: some View {
         List {
             ForEach(collections) { collection in
@@ -43,6 +51,7 @@ struct CollectionsView: View {
                     }
                 }
             }
+            .onDelete(perform: deleteCollection)
         }
         .overlay {
             if collections.isEmpty {
