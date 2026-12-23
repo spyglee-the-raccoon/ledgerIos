@@ -389,6 +389,16 @@ struct PaywallCopyTests {
         #expect(PaywallOffer(yearly: plan(.yearly, trial: nil), monthly: otherCurrency).yearlySavingPercent == nil)
     }
 
+    @Test func noTrialWordingWhileEligibilityIsChecked() throws {
+        let checking = PaywallOffer.fixture(trial: .oneMonth).withoutTrial
+        let yearly = try #require(checking.yearly)
+        #expect(yearly.trial == nil)
+        #expect(PaywallCopy.button(for: yearly).key == "paywall_button_subscribe")
+        #expect(PaywallCopy.trialNote(for: yearly) == nil)
+        // Prices stay as they were.
+        #expect(yearly.displayPrice == "19,99 €")
+    }
+
     @Test func yearlyIsPreselected() {
         #expect(PaywallOffer.fixture().defaultPlan?.period == .yearly)
     }

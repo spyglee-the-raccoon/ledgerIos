@@ -36,6 +36,14 @@ struct PaywallOffer: Sendable, Equatable {
 
     var plans: [Plan] { [yearly, monthly].compactMap { $0 } }
 
+    /// The same plans while trial eligibility is being checked: no trial wording until it's confirmed.
+    var withoutTrial: PaywallOffer {
+        func strip(_ plan: Plan?) -> Plan? {
+            plan.map { Plan(id: $0.id, period: $0.period, displayPrice: $0.displayPrice, price: $0.price, currencyCode: $0.currencyCode, trial: nil) }
+        }
+        return PaywallOffer(yearly: strip(yearly), monthly: strip(monthly))
+    }
+
     /// Yearly is preselected when it exists.
     var defaultPlan: Plan? { yearly ?? monthly }
 
@@ -61,7 +69,8 @@ struct PaywallOffer: Sendable, Equatable {
                let subscription = product.subscription,
                let offer = subscription.introductoryOffer,
                offer.paymentMode == .freeTrial,
-               await subscription.isEligibleForIntroOffer {
+               // Asked per group each time; a loaded product's own answer can be out of date.
+               await Product.SubscriptionInfo.isEligibleForIntroOffer(for: subscription.subscriptionGroupID) {
                 trial = Self.trial(unit: offer.period.unit, value: offer.period.value, periodCount: offer.periodCount)
             }
             return Plan(

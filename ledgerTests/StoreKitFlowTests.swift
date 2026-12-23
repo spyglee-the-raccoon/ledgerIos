@@ -77,6 +77,18 @@ struct StoreKitFlowTests {
         #expect(manager.activeProductID == SubscriptionManager.yearlyID)
     }
 
+    @Test func eligibilityIsCheckedAgainOnEveryRefresh() async throws {
+        // Eligible when the app launched…
+        let (manager, offer) = try await loadedManager()
+        #expect(offer.yearly?.trial == .oneMonth)
+
+        // …then the trial is used elsewhere. Opening the paywall again must not offer it.
+        try session.buyProduct(productIdentifier: SubscriptionManager.yearlyID)
+        try session.expireSubscription(productIdentifier: SubscriptionManager.yearlyID)
+        await manager.refreshOffer()
+        #expect(manager.offer?.yearly?.trial == nil)
+    }
+
     @Test func usedTrialIsNoLongerOffered() async throws {
         try session.buyProduct(productIdentifier: SubscriptionManager.yearlyID)
         try session.expireSubscription(productIdentifier: SubscriptionManager.yearlyID)

@@ -31,7 +31,10 @@ struct PaywallView: View {
         // No rating request in a session that showed a paywall.
         .onAppear { reviewPrompter.block(.paywall) }
         .task {
-            if subscriptionManager.productsState != .loaded {
+            // Eligibility is checked every time the paywall opens, never reused from launch.
+            if subscriptionManager.productsState == .loaded {
+                await subscriptionManager.refreshOffer()
+            } else {
                 await subscriptionManager.loadProducts()
             }
         }

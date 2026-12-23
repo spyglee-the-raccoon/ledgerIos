@@ -103,6 +103,8 @@ final class SubscriptionManager {
             if case .verified(let transaction) = result {
                 await transaction.finish()
             }
+            // A purchase, refund or expiry can change whether the trial is still on offer.
+            await refreshOffer()
         }
     }
 
@@ -110,6 +112,7 @@ final class SubscriptionManager {
     func observeSubscriptionStatus() async {
         for await _ in Product.SubscriptionInfo.Status.updates {
             await refreshEntitlements()
+            await refreshOffer()
         }
     }
 
@@ -126,6 +129,18 @@ final class SubscriptionManager {
         } catch {
             productsState = .failed(offline: Self.isOffline(error))
         }
+    }
+
+    /// Checks trial eligibility again; call whenever the paywall opens. Trial wording is hidden
+    /// while the check runs, so a used trial is never offered.
+    func refreshOffer() async {
+        guard productsState == .loaded, let current = offer else { return }
+        offer = current.withoutTrial
+        // Freshly loaded products; if that fails, e.g. offline, eligibility stays unknown
+        // and the paywall keeps showing plain subscription wording.
+        guard let fresh = try? await Product.products(for: Self.productIDs), !fresh.isEmpty else { return }
+        products = fresh
+        offer = await PaywallOffer.make(from: fresh)
     }
 
     /// Reads entitlements from StoreKit's on-device cache, so it also works offline.

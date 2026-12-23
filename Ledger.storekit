@@ -10,8 +10,12 @@
     ]
   },
   "identifier" : "6C1E2A47",
-  "nonRenewingSubscriptions" : [],
-  "products" : [],
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+
+  ],
   "settings" : {
     "_askToBuyEnabled" : false,
     "_billingGracePeriodEnabled" : false,
@@ -22,18 +26,26 @@
     "_locale" : "en_US",
     "_renewalBillingIssuesEnabled" : false,
     "_storefront" : "HRV",
-    "_storeKitErrors" : [],
+    "_storeKitErrors" : [
+
+    ],
     "_timeRate" : 0
   },
-  "subscriptionBundleGroups" : [],
+  "subscriptionBundleGroups" : [
+
+  ],
   "subscriptionGroups" : [
     {
       "id" : "8F3B5D21",
-      "localizations" : [],
+      "localizations" : [
+
+      ],
       "name" : "Ledger Pro",
       "subscriptions" : [
         {
-          "adHocOffers" : [],
+          "adHocOffers" : [
+
+          ],
           "billingPlans" : [
             {
               "billingPlanType" : "BILLED_UPFRONT",
@@ -43,12 +55,16 @@
               "isEnabled" : true
             }
           ],
-          "codeOffers" : [],
+          "codeOffers" : [
+
+          ],
           "displayPrice" : "2.99",
           "familyShareable" : false,
           "groupNumber" : 1,
           "internalID" : "A1D4E7B2",
-          "introductoryOffers" : [],
+          "introductoryOffers" : [
+
+          ],
           "localizations" : [
             {
               "description" : "Unlimited scans, full price history and statistics, billed monthly.",
@@ -61,10 +77,14 @@
           "referenceName" : "Ledger Pro Monthly",
           "subscriptionGroupID" : "8F3B5D21",
           "type" : "RecurringSubscription",
-          "winbackOffers" : []
+          "winbackOffers" : [
+
+          ]
         },
         {
-          "adHocOffers" : [],
+          "adHocOffers" : [
+
+          ],
           "billingPlans" : [
             {
               "billingPlanType" : "BILLED_UPFRONT",
@@ -74,7 +94,9 @@
               "isEnabled" : true
             }
           ],
-          "codeOffers" : [],
+          "codeOffers" : [
+
+          ],
           "displayPrice" : "19.99",
           "familyShareable" : false,
           "groupNumber" : 1,
@@ -107,12 +129,16 @@
           "referenceName" : "Ledger Pro Yearly",
           "subscriptionGroupID" : "8F3B5D21",
           "type" : "RecurringSubscription",
-          "winbackOffers" : []
+          "winbackOffers" : [
+
+          ]
         }
       ]
     }
   ],
-  "subscriptionSuiteGroups" : [],
+  "subscriptionSuiteGroups" : [
+
+  ],
   "version" : {
     "major" : 6,
     "minor" : 3
