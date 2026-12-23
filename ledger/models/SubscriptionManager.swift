@@ -15,7 +15,9 @@ final class SubscriptionManager {
     static let productIDs = [monthlyID, yearlyID]
 
     private static let subscribedCacheKey = "proWasSubscribed"
-    private static let originalPurchaseKey = "originalPurchase"
+    /// Only results verified in the production App Store are kept. A new key, so a value saved
+    /// by an earlier TestFlight build is never trusted.
+    private static let originalPurchaseKey = "originalPurchase.production"
 
     enum ProductsState: Equatable {
         case loading
@@ -204,14 +206,14 @@ final class SubscriptionManager {
 
     // MARK: - Existing 1.0 users
 
-    /// Verifies once who first installed 1.0. Failures are retried with growing pauses,
-    /// and scanning stays unlimited in the meantime.
+    /// Verifies who first installed 1.0, once per launch until a production result is saved.
+    /// Failures are retried with growing pauses, and scanning stays unlimited in the meantime.
     func verifyOriginalPurchase() async {
-        guard originalPurchase == .unknown else { return }
+        guard defaults.string(forKey: Self.originalPurchaseKey) == nil else { return }
         var pause = Duration.seconds(30)
-        while originalPurchase == .unknown, !Task.isCancelled {
-            if let verified = await Self.fetchOriginalPurchase() {
-                setOriginalPurchase(verified)
+        while !Task.isCancelled {
+            if let transaction = await Self.fetchAppTransaction() {
+                record(originalAppVersion: transaction.originalAppVersion, environment: transaction.environment)
                 return
             }
             try? await Task.sleep(for: pause)
@@ -219,13 +221,18 @@ final class SubscriptionManager {
         }
     }
 
-    private static func fetchOriginalPurchase() async -> OriginalPurchase? {
+    private static func fetchAppTransaction() async -> AppTransaction? {
         guard case .verified(let transaction)? = try? await AppTransaction.shared else { return nil }
-        return OriginalPurchase.from(originalAppVersion: transaction.originalAppVersion, environment: transaction.environment)
+        return transaction
     }
 
-    func setOriginalPurchase(_ value: OriginalPurchase) {
-        originalPurchase = value
-        defaults.set(value.rawValue, forKey: Self.originalPurchaseKey)
+    /// Sandbox and TestFlight results apply to this launch only; they're verified again next
+    /// time, so a tester who also had 1.0 gets unlimited scanning once the App Store build runs.
+    func record(originalAppVersion: String, environment: AppStore.Environment) {
+        let result = OriginalPurchase.from(originalAppVersion: originalAppVersion, environment: environment)
+        originalPurchase = result
+        if environment == .production {
+            defaults.set(result.rawValue, forKey: Self.originalPurchaseKey)
+        }
     }
 }

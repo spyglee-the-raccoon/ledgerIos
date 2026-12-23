@@ -139,9 +139,36 @@ struct ExistingUserTests {
         let defaults = makeDefaults()
         let manager = SubscriptionManager(scanCounter: ScanCounter(stores: [makeDefaults()]), defaults: defaults)
         #expect(manager.originalPurchase == .unknown)
-        manager.setOriginalPurchase(.legacy)
+        manager.record(originalAppVersion: "1", environment: .production)
         let relaunched = SubscriptionManager(scanCounter: ScanCounter(stores: [makeDefaults()]), defaults: defaults)
         #expect(relaunched.originalPurchase == .legacy)
+    }
+
+    @MainActor
+    @Test func testFlightFirstThenAppStoreBuildOneIsA10User() {
+        let defaults = makeDefaults()
+        let testFlight = SubscriptionManager(scanCounter: ScanCounter(stores: [makeDefaults()]), defaults: defaults)
+        // TestFlight (sandbox) always reports "1.0": new for this launch only.
+        testFlight.record(originalAppVersion: "1.0", environment: .sandbox)
+        #expect(testFlight.originalPurchase == .new)
+
+        // Next launch is the App Store build; nothing from TestFlight was kept.
+        let appStore = SubscriptionManager(scanCounter: ScanCounter(stores: [makeDefaults()]), defaults: defaults)
+        #expect(appStore.originalPurchase == .unknown)
+        #expect(appStore.access.hasUnlimitedScans)
+        appStore.record(originalAppVersion: "1", environment: .production)
+        #expect(appStore.originalPurchase == .legacy)
+
+        let later = SubscriptionManager(scanCounter: ScanCounter(stores: [makeDefaults()]), defaults: defaults)
+        #expect(later.originalPurchase == .legacy)
+    }
+
+    @MainActor
+    @Test func valueSavedByAnOlderTestFlightBuildIsIgnored() {
+        let defaults = makeDefaults()
+        defaults.set("new", forKey: "originalPurchase")
+        let manager = SubscriptionManager(scanCounter: ScanCounter(stores: [makeDefaults()]), defaults: defaults)
+        #expect(manager.originalPurchase == .unknown)
     }
 }
 
