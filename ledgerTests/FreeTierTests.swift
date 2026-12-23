@@ -485,3 +485,14 @@ struct PackSizeTests {
         #expect(PackSize.split(name).size?.key == key)
     }
 }
+
+struct PaywallLegalLinkTests {
+    @Test func termsOfUseMatchAppStoreConnect() {
+        // App Store Connect has no custom licence, so Apple's standard EULA applies.
+        #expect(PaywallContent.termsOfUseURL.absoluteString == "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")
+    }
+
+    @Test func privacyPolicyMatchesAppStoreConnect() {
+        #expect(PaywallContent.privacyPolicyURL.absoluteString == "https://spyglee.work/ledger/privacy/")
+    }
+}

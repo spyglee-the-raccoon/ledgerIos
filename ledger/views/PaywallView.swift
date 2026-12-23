@@ -50,8 +50,11 @@ struct PaywallContent: View {
     let restore: () async -> SubscriptionManager.RestoreOutcome
     let reload: () async -> Void
 
-    private static let termsOfUseURL = URL(string: "https://spyglee.work/ledger/terms/")!
-    private static let privacyPolicyURL = URL(string: "https://spyglee.work/ledger/privacy/")!
+    /// Must match App Store Connect, which uses Apple's standard EULA (no custom licence set),
+    /// and the Terms of Use link in the App Store description.
+    static let termsOfUseURL = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
+    /// Must match the privacy policy URL in App Store Connect.
+    static let privacyPolicyURL = URL(string: "https://spyglee.work/ledger/privacy/")!
 
     @Environment(\.dismiss) private var dismiss
     @State private var selectedPlanID: String?
