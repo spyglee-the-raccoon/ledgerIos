@@ -64,7 +64,7 @@ struct AddTransactionView: View {
         _draft = State(initialValue: draft)
         let savedItems = (transaction?.receiptItems ?? []).sorted { $0.position < $1.position }
         _items = State(initialValue: savedItems.map {
-            ParsedReceiptItem(name: $0.name, quantity: $0.quantity, unitPrice: $0.unitPrice, totalPrice: $0.totalPrice, needsReview: $0.needsReview)
+            ParsedReceiptItem(name: $0.name, quantity: $0.quantity, unitPrice: $0.unitPrice, totalPrice: $0.totalPrice, needsReview: $0.needsReview, isSuspicious: $0.needsReview)
         })
     }
     
@@ -171,9 +171,19 @@ struct AddTransactionView: View {
     }
 
     /// Saving an item from the editor counts as the user confirming its amounts.
+    /// The person checked the receipt and vouches for every price on it.
+    private func confirmAllPrices() {
+        for index in items.indices {
+            items[index].needsReview = false
+            items[index].isSuspicious = false
+        }
+        itemsChanged = true
+    }
+
     private func saveItem(_ item: ParsedReceiptItem) {
         var item = item
         item.needsReview = false
+        item.isSuspicious = false
         if let index = items.firstIndex(where: { $0.id == item.id }) {
             items[index] = item
         } else {
@@ -489,7 +499,7 @@ struct AddTransactionView: View {
                         editingItem = item
                     } label: {
                         HStack {
-                            if item.needsReview {
+                            if item.isSuspicious {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .foregroundStyle(.orange)
                                     .accessibilityLabel(Text("receipt_item_needs_review"))
@@ -506,6 +516,9 @@ struct AddTransactionView: View {
                 if !isRecognizingItems {
                     Button("add_item", systemImage: "plus") {
                         editingItem = ParsedReceiptItem(name: "", quantity: 1, unitPrice: 0, totalPrice: 0)
+                    }
+                    if hasItemsToReview {
+                        Button("receipt_confirm_all_prices", systemImage: "checkmark.circle", action: confirmAllPrices)
                     }
                 }
             } header: {

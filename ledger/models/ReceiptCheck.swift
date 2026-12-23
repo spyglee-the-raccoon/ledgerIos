@@ -32,17 +32,19 @@ enum ReceiptCheck {
             return ReceiptItemCheck(items: verified, receiptTotal: total, isVerified: true)
         }
 
-        // Keep the scan as recognized, but mark what the user has to look at.
+        // Keep the scan as recognized. On a receipt that doesn't check out no price can be
+        // trusted, so every item stays out of price history until confirmed; the warning
+        // goes on the lines most likely to be wrong.
         var flagged = extracted.isEmpty ? printed : extracted
-        for index in flagged.indices
-        where disagreeing.contains(flagged[index].id) || !addsUp(flagged[index]) {
-            flagged[index].needsReview = true
+        for index in flagged.indices {
+            let item = flagged[index]
+            flagged[index].isSuspicious = item.needsReview || disagreeing.contains(item.id) || !addsUp(item)
         }
-        // Without a single suspect line, nothing on the receipt can be trusted.
-        if !flagged.contains(where: \.needsReview) {
-            for index in flagged.indices {
-                flagged[index].needsReview = true
-            }
+        // Without a single suspect line, every line is equally doubtful.
+        let markAll = !flagged.contains(where: \.isSuspicious)
+        for index in flagged.indices {
+            flagged[index].needsReview = true
+            if markAll { flagged[index].isSuspicious = true }
         }
         return ReceiptItemCheck(items: flagged, receiptTotal: total, isVerified: false)
     }

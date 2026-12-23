@@ -236,3 +236,36 @@ struct ReceiptTextLayoutTests {
         ])
     }
 }
+
+/// An unverified receipt keeps every price out of history; only the likely culprits are marked.
+struct UnverifiedReceiptTests {
+    /// Rukola's line doesn't add up: 1 × 2,29 can't be 2,69.
+    private var itemsWithBadRow: [ParsedReceiptItem] {
+        var items = intersparItems
+        items[4] = item("SPAR RUKOLA 200 g", "1", "2.29", "2.69")
+        return items
+    }
+
+    private func expectAllHeldBackWithOneWarning(_ check: ReceiptItemCheck) {
+        #expect(!check.isVerified)
+        #expect(check.items.allSatisfy { $0.needsReview })
+        #expect(check.items.filter(\.isSuspicious).map(\.name) == ["SPAR RUKOLA 200 g"])
+    }
+
+    @Test func unreadTotalPlusOneBadRow() async {
+        let text = intersparText.replacingOccurrences(of: "UKUPNO EUR   59,82\n", with: "")
+        let check = await ReceiptParser.readItems(text, total: nil, extractor: StubExtractor(items: itemsWithBadRow))
+        expectAllHeldBackWithOneWarning(check)
+    }
+
+    @Test func wrongSumPlusOneBadRow() async {
+        // The total that was read doesn't match the lines, even after correcting rukola.
+        let check = await ReceiptParser.readItems(intersparText, total: decimal("61.00"), extractor: StubExtractor(items: itemsWithBadRow))
+        expectAllHeldBackWithOneWarning(check)
+    }
+
+    @Test func receiptWithoutAnySuspectLineMarksEverything() async {
+        let check = await ReceiptParser.readItems(intersparText, total: decimal("61.00"), extractor: StubExtractor(items: intersparItems))
+        #expect(check.items.allSatisfy { $0.needsReview && $0.isSuspicious })
+    }
+}

@@ -24,6 +24,9 @@ struct ParsedReceiptItem: Identifiable, Sendable {
     /// Set when the amounts couldn't be verified against the receipt; such prices stay
     /// out of the price history until the user confirms them.
     var needsReview = false
+    /// The lines most likely to be wrong, marked with a warning. Display only, never saved;
+    /// on an unverified receipt every item needs review, but only these are marked.
+    var isSuspicious = false
 }
 
 /// Reads product lines from receipt text. The app uses the on-device model;
