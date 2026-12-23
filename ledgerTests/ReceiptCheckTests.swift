@@ -269,3 +269,19 @@ struct UnverifiedReceiptTests {
         #expect(check.items.allSatisfy { $0.needsReview && $0.isSuspicious })
     }
 }
+
+struct PrintedNameTests {
+    @Test func fullPrintedNameKeepsThePackSize() async {
+        let text = """
+            KAVA LAVAZZA CREMA 1 kg
+            1 x 15,99   15,99 D
+            UKUPNO   15,99
+            """
+        // The model dropped "1 kg" from the name.
+        let check = await ReceiptParser.readItems(text, total: decimal("15.99"), extractor: StubExtractor(items: [
+            item("KAVA LAVAZZA CREMA", "1", "15.99", "15.99")
+        ]))
+        #expect(check.isVerified)
+        #expect(check.items.first?.name == "KAVA LAVAZZA CREMA 1 kg")
+    }
+}

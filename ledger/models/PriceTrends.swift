@@ -47,7 +47,42 @@ struct PriceSample: Sendable {
     /// Prices still waiting for review stay out of price history and inflation.
     let isVerified: Bool
 
-    var key: String { "\(normalizedName)|\(unit.rawValue)" }
+    /// The same product in the same pack size, sold the same way. A name without a printed
+    /// size, e.g. one saved before sizes were kept, gets its own group rather than joining a sized one.
+    var key: String {
+        let (base, size) = PackSize.split(name)
+        return "\(base)|\(size?.key ?? "-")|\(unit.rawValue)"
+    }
+}
+
+/// A pack size printed in a product name, such as "250 g", "1kg" or "0,5 L", in grams or
+/// millilitres, so "1 kg", "1kg" and "1000 g" compare as the same size.
+struct PackSize: Equatable, Sendable {
+    let amount: Decimal
+    let unit: String
+
+    var key: String { "\(amount)\(unit)" }
+
+    private static let pattern = /(?:^|\s)(\d+(?:[.,]\d+)?)\s*(kg|gr|g|ml|cl|dl|l)(?=$|[\s.,)])/.ignoresCase()
+
+    /// The normalized name without its size, and the last size printed in it.
+    static func split(_ name: String) -> (base: String, size: PackSize?) {
+        guard let match = name.matches(of: pattern).last,
+              let number = Decimal(string: String(match.output.1).replacingOccurrences(of: ",", with: "."), locale: Locale(identifier: "en_US_POSIX")) else {
+            return (ReceiptItem.normalize(name), nil)
+        }
+        let (factor, unit): (Decimal, String) = switch match.output.2.lowercased() {
+        case "kg": (1000, "g")
+        case "g", "gr": (1, "g")
+        case "l": (1000, "ml")
+        case "dl": (100, "ml")
+        case "cl": (10, "ml")
+        default: (1, "ml")
+        }
+        var base = name
+        base.removeSubrange(match.range)
+        return (ReceiptItem.normalize(base), PackSize(amount: number * factor, unit: unit))
+    }
 }
 
 extension PriceSample {

@@ -390,3 +390,61 @@ struct FirstScanPaywallTests {
         #expect(!prompt.isPresented)
     }
 }
+
+struct PackSizeTests {
+    private let now = date(2026, 12, 22, calendar: utcCalendar)
+
+    private func purchase(_ name: String, daysAgo: Int, price: String) -> PriceSample {
+        PriceSample(
+            name: name,
+            normalizedName: ReceiptItem.normalize(name),
+            unit: .piece,
+            unitPrice: decimal(price),
+            date: utcCalendar.date(byAdding: .day, value: -daysAgo, to: now)!,
+            store: "",
+            isVerified: true
+        )
+    }
+
+    @Test func differentPackSizesStaySeparate() {
+        let histories = PriceHistory.histories(from: [
+            purchase("KAVA LAVAZZA CREMA 250 g", daysAgo: 20, price: "4.99"),
+            purchase("KAVA LAVAZZA CREMA 250 g", daysAgo: 2, price: "5.19"),
+            purchase("KAVA LAVAZZA CREMA 1 kg", daysAgo: 20, price: "15.99"),
+            purchase("KAVA LAVAZZA CREMA 1 kg", daysAgo: 2, price: "16.49"),
+        ], calendar: utcCalendar)
+        #expect(histories.count == 2)
+        // Each pack compares only with itself, so no false jump from 4,99 to 16,49.
+        #expect(histories.allSatisfy { $0.change < 0.05 })
+    }
+
+    @Test func sameSizeWrittenDifferentlyIsOneProduct() {
+        let histories = PriceHistory.histories(from: [
+            purchase("KAVA LAVAZZA CREMA 1kg", daysAgo: 20, price: "15.99"),
+            purchase("KAVA LAVAZZA CREMA 1000 g", daysAgo: 10, price: "16.29"),
+            purchase("Kava Lavazza Crema 1 KG", daysAgo: 2, price: "16.49"),
+        ], calendar: utcCalendar)
+        #expect(histories.count == 1)
+        #expect(histories.first?.points.count == 3)
+    }
+
+    @Test func savedItemsWithoutSizeAreNotMergedWithSizedOnes() {
+        let histories = PriceHistory.histories(from: [
+            purchase("KAVA LAVAZZA CREMA", daysAgo: 40, price: "4.99"),
+            purchase("KAVA LAVAZZA CREMA", daysAgo: 30, price: "5.09"),
+            purchase("KAVA LAVAZZA CREMA 1 kg", daysAgo: 20, price: "15.99"),
+            purchase("KAVA LAVAZZA CREMA 1 kg", daysAgo: 2, price: "16.49"),
+        ], calendar: utcCalendar)
+        #expect(histories.count == 2)
+    }
+
+    @Test(arguments: [
+        ("MLIJEKO 2,8% 1L", "1000ml"),
+        ("SOK 0,5 l", "500ml"),
+        ("SPAR RUKOLA 200 g", "200g"),
+        ("KRUH POLUBIJELI", nil),
+    ] as [(String, String?)])
+    func packSizeIsReadFromTheName(name: String, key: String?) {
+        #expect(PackSize.split(name).size?.key == key)
+    }
+}

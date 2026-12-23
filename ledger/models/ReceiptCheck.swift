@@ -24,18 +24,18 @@ enum ReceiptCheck {
 
     static func check(_ extracted: [ParsedReceiptItem], text: String, total: Decimal?) -> ReceiptItemCheck {
         let printed = ReceiptLineReader.items(in: text)
-        let (corrected, disagreeing) = correct(extracted, using: printed)
+        let (named, corrected, disagreeing) = correct(extracted, using: printed)
 
         // A correction is only accepted when the printed text supports it and the
         // checks pass afterwards. Re-reading every line from the text comes last.
-        if let total, let verified = [corrected, extracted, printed].first(where: { passes($0, total: total) }) {
+        if let total, let verified = [corrected, named, printed].first(where: { passes($0, total: total) }) {
             return ReceiptItemCheck(items: verified, receiptTotal: total, isVerified: true)
         }
 
         // Keep the scan as recognized. On a receipt that doesn't check out no price can be
         // trusted, so every item stays out of price history until confirmed; the warning
         // goes on the lines most likely to be wrong.
-        var flagged = extracted.isEmpty ? printed : extracted
+        var flagged = named.isEmpty ? printed : named
         for index in flagged.indices {
             let item = flagged[index]
             flagged[index].isSuspicious = item.needsReview || disagreeing.contains(item.id) || !addsUp(item)
@@ -59,12 +59,15 @@ enum ReceiptCheck {
         return abs(sum - total) <= tolerance
     }
 
-    /// Replaces the amounts of each item with the ones printed next to the same name.
-    /// Names are matched in receipt order, so repeated products pair up one by one.
+    /// Pairs each item with the line printed under the same name, in receipt order so repeated
+    /// products pair up one by one. `named` keeps the recognized amounts but takes the full printed
+    /// name, because the model can drop a pack size such as "1 kg"; `corrected` also takes the
+    /// printed amounts.
     private static func correct(
         _ items: [ParsedReceiptItem],
         using printed: [ParsedReceiptItem]
-    ) -> (items: [ParsedReceiptItem], disagreeing: Set<UUID>) {
+    ) -> (named: [ParsedReceiptItem], corrected: [ParsedReceiptItem], disagreeing: Set<UUID>) {
+        var named = items
         var corrected = items
         var disagreeing: Set<UUID> = []
         var used: Set<Int> = []
@@ -79,6 +82,11 @@ enum ReceiptCheck {
             next = match + 1
 
             let line = printed[match]
+            // A longer printed name carries what the model left out; a shorter one was cut off by OCR.
+            if ReceiptItem.normalize(line.name).count > name.count {
+                named[index].name = line.name
+                corrected[index].name = line.name
+            }
             let item = corrected[index]
             guard item.needsReview || item.quantity != line.quantity
                 || item.unitPrice != line.unitPrice || item.totalPrice != line.totalPrice else { continue }
@@ -88,7 +96,7 @@ enum ReceiptCheck {
             corrected[index].totalPrice = line.totalPrice
             corrected[index].needsReview = false
         }
-        return (corrected, disagreeing)
+        return (named, corrected, disagreeing)
     }
 
     /// OCR and the model can cut a long name short, so a prefix of four or more
